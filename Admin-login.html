@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Login</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: #00A693;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        margin: 0;
+    }
+    .login-container {
+        background: #048f7f;
+        padding: 30px 40px;
+        border-radius: 10px;
+        width: 350px;
+        text-align: center;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        position: relative;
+    }
+    h2 { margin-bottom: 20px; color:white; }
+    input[type="text"], input[type="password"], input[type="email"] {
+        width: 100%;
+        padding: 10px;
+        margin: 10px 0 15px 0;
+        border-radius: 5px;
+        border: 1px solid #ccc;
+        font-size: 16px;
+    }
+    .button {
+        background-color: #007bff;
+        color: white;
+        padding: 12px;
+        width: 100%;
+        border: none;
+        border-radius: 5px;
+        font-size: 16px;
+        cursor: pointer;
+        margin-top: 5px;
+    }
+    .button:hover { background-color: #0056b3; }
+    .message { color: red; margin-bottom: 10px; font-size: 14px; text-align: left; }
+    #gmail-code-container { display: none; margin-top: 10px; }
+    .create-link {
+        position: absolute;
+        top: 15px;
+        right: 15px;
+        font-size: 14px;
+        text-decoration: underline;
+        color: white; 
+        cursor: pointer;
+    }
+    .create-link:hover { opacity: 0.8; }
+</style>
+</head>
+
+<body>
+<div class="login-container">
+    <h2>Admin Login</h2>
+    <span class="create-link" onclick="createAccount()">Create Account</span>
+
+    <label for="gmail">Gmail:</label>
+    <input type="email" id="gmail" placeholder="Enter your Gmail">
+
+    <label for="password">Password:</label>
+    <input type="password" id="password" placeholder="Enter your password">
+
+    <label style="display:flex;align-items:center;gap:5px;font-size:14px;margin-top:-10px;">
+        <input type="checkbox" id="togglePassword" onclick="showPassword()">
+        Show Password
+    </label>
+
+    <button class="button" id="send-code-btn" onclick="sendCode()">Send Code to Gmail</button>
+
+    <div id="gmail-code-container">
+        <label for="gmailcode">Enter Gmail Code:</label>
+        <input type="text" id="gmailcode" placeholder="Verification Code">
+        <button class="button" onclick="verifyCode()">Verify Code</button>
+    </div>
+
+    <button class="button" id="login-btn" style="display: none;">Log In</button>
+
+    <p id="message"></p>
+</div>
+
+<!-- Firebase SDKs -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+import { getDatabase, ref, get, child } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-database.js";
+
+// Firebase config (your credentials)
+const firebaseConfig = {
+  apiKey: "AIzaSyCL9AjvoYVnU042sH24MUU6ukjdy1zwCkw",
+  authDomain: "shs-enrollment-admin.firebaseapp.com",
+  databaseURL: "https://shs-enrollment-admin-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "shs-enrollment-admin",
+  storageBucket: "shs-enrollment-admin.firebasestorage.app",
+  messagingSenderId: "26781883954",
+  appId: "1:267818539:web:2fe5615944212c0b12262b"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+let generatedCode = "";
+function createAccount() {
+    alert("Create Account placeholder - Wala pa data base . .  :C");
+}
+
+function sendCode() {
+    const gmail = document.getElementById('gmail').value;
+    const password = document.getElementById('password').value;
+    const message = document.getElementById('message');
+
+    if (gmail === '' || password === '') {
+        message.style.color = 'red';
+        message.textContent = 'Please fill in all fields!!';
+        return;
+    }
+
+    // Generate a placeholder code (later: real Gmail API)
+    generatedCode = Math.floor(100000 + Math.random()*900000).toString();
+
+    message.style.color = 'lightgreen';
+    message.textContent = 'Code sent to Gmail! (placeholder: ' + generatedCode + ') Please enter it below.';
+
+    document.getElementById("send-code-btn").style.display = "none";
+    document.getElementById("gmail-code-container").style.display = "block";
+}
+
+function verifyCode() {
+    const code = document.getElementById("gmailcode").value;
+    const message = document.getElementById("message");
+
+    if (code === "") {
+        message.style.color = "red";
+        message.textContent = "Enter the verification code!";
+        return;
+    }
+
+    if(code !== generatedCode){
+        message.style.color = "red";
+        message.textContent = "Incorrect code!";
+        return;
+    }
+
+    message.style.color = "lightgreen";
+    message.textContent = "Code confirmed!";
+
+    // Check admin in Firebase
+    const gmailInput = document.getElementById("gmail").value;
+    const passwordInput = document.getElementById("password").value;
+
+    get(child(ref(db), `admins`)).then((snapshot)=>{
+        if(snapshot.exists()){
+            const admins = snapshot.val();
+            let found=false;
+            for(const key in admins){
+                if(admins[key].email === gmailInput && admins[key].password === passwordInput){
+                    found=true;
+                    break;
+                }
+            }
+            if(found){
+                window.location.href = 'admin-dashboard.html';
+            } else {
+                message.style.color='red';
+                message.textContent = 'Admin not found or wrong password!';
+            }
+        } else {
+            message.style.color='red';
+            message.textContent = 'No admins data found!';
+        }
+    }).catch((error)=>{
+        message.style.color='red';
+        message.textContent = 'Error reading database: ' + error;
+    });
+}
+
+function showPassword() {
+    const pass = document.getElementById("password");
+    pass.type = pass.type === "password" ? "text" : "password";
+}
+</script>
+</body>
+</html>

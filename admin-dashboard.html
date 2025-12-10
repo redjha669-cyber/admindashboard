@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard</title>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+<style>
+body { font-family: Arial; background:#00A693; margin:0; padding:0; color:white;}
+.dashboard-container { width:90%; max-width:1000px; margin:20px auto; background:#00A693; padding:20px; border-radius:10px; display:flex; flex-direction:column; min-height:80vh; position:relative;}
+h2,h3,h4{text-align:center; margin-bottom:15px;}
+.button{background:#007bff;color:white;padding:10px 15px;margin:5px;border:none;border-radius:5px;cursor:pointer;font-size:16px;}
+.button:hover{background:#0056b3;}
+.center-flex{display:flex;justify-content:center;gap:20px;flex-wrap:wrap;margin-bottom:15px;}
+#student-search{padding:5px;width:100%;margin-bottom:10px;}
+#students-container,#student-info-container{background:white;color:black;padding:15px;border-radius:10px;max-width:500px;margin:0 auto;}
+.chart-wrap{width:100%;max-width:420px;margin:12px auto;background:transparent;border-radius:8px;padding:8px;box-sizing:border-box;}
+#logout-btn{position:absolute;bottom:10px;right:10px;background-color:#ff4d4d;}
+#back-buttons{margin-top:10px;display:flex;justify-content:flex-start;gap:10px;}
+</style>
+</head>
+<body>
+
+<div class="dashboard-container">
+    <h2>Admin Dashboard</h2>
+
+    <!-- Step 1: Grade selection -->
+    <div id="grade-level" class="center-flex">
+        <button class="button" onclick="selectGrade(11)">Grade 11</button>
+        <button class="button" onclick="selectGrade(12)">Grade 12</button>
+    </div>
+
+    <!-- Step 2: Strand selection -->
+    <div id="strands-container" style="display:none;">
+        <h3>Pick a Strand</h3>
+        <div id="strands" class="center-flex"></div>
+        <div class="chart-wrap" id="strand-chart-wrap">
+            <canvas id="strandChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Step 3: Student List -->
+    <div id="students" style="display:none;">
+        <div id="students-container">
+            <h3>Students in <span id="selected-strand"></span>:</h3>
+            <div class="chart-wrap" id="student-chart-wrap">
+                <canvas id="studentChart"></canvas>
+            </div>
+            <input type="text" id="student-search" placeholder="Search student by ID or Name" onkeyup="filterStudents()">
+            <h4>Male (<span id="male-count">0</span>)</h4>
+            <div id="male-list"></div>
+            <h4>Female (<span id="female-count">0</span>)</h4>
+            <div id="female-list"></div>
+        </div>
+    </div>
+
+    <!-- Step 4: Student Info -->
+    <div id="student-info" style="display:none; text-align:center;">
+        <div id="student-info-container">
+            <p>ID: <span id="student-id"></span></p>
+            <p>Name: <input type="text" id="info-name" disabled></p>
+            <p>Age: <input type="text" id="info-age" disabled></p>
+            <p>Address: <input type="text" id="info-address" disabled></p>
+            <p>Grade Level: <input type="text" id="info-grade" disabled></p>
+            <p>Strand: <input type="text" id="info-strand" disabled></p>
+            <p>Gender: <input type="text" id="info-gender" disabled></p>
+            <div style="margin-top:10px;">
+                <button class="button" id="edit-btn" onclick="editStudent()">Edit</button>
+                <button class="button" id="save-btn" onclick="saveStudent()" style="display:none;">Save</button>
+                <button class="button" id="delete-btn" onclick="deleteStudent()">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Back and Logout Buttons -->
+    <div id="back-buttons">
+        <button class="button" id="back-to-grade" onclick="backToGrade()" style="display:none;">Back to Grade</button>
+        <button class="button" id="back-to-strands" onclick="backToStrands()" style="display:none;">Back to Strands</button>
+        <button class="button" id="back-to-student-list" onclick="backToStudentList()" style="display:none;">Back to Student List</button>
+    </div>
+    <button class="button" id="logout-btn" onclick="logout()">Log Out</button>
+</div>
+
+<script>
+// ================= Firebase Config =================
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "shs-enrollment-admin.firebaseapp.com",
+  databaseURL: "https://shs-enrollment-admin-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "shs-enrollment-admin",
+  storageBucket: "shs-enrollment-admin.appspot.com",
+  messagingSenderId: "26781883954",
+  appId: "YOUR_APP_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ================= Variables =================
+let selectedGrade='', selectedStrand='';
+let studentsData = [];
+let currentStudent = null;
+
+const strands = ['STEM','ABM','HUMSS','GAS','TVL ICT','TVL HE'];
+
+// ================= Firebase Sync =================
+db.ref('students').on('value', snapshot => {
+    studentsData = snapshot.val() ? Object.values(snapshot.val()) : [];
+    if(selectedStrand) renderStudents();
+});
+
+// ================= Functions =================
+function selectGrade(grade){
+    selectedGrade = grade;
+    document.getElementById('grade-level').style.display='none';
+    document.getElementById('strands-container').style.display='block';
+    hideAllBackButtons();
+    document.getElementById('back-to-grade').style.display='block';
+    renderStrandButtons();
+    updateStrandChart();
+}
+
+function backToGrade(){
+    document.getElementById('strands-container').style.display='none';
+    document.getElementById('grade-level').style.display='flex';
+    hideAllBackButtons();
+}
+
+function renderStrandButtons(){
+    const div = document.getElementById('strands');
+    div.innerHTML = '';
+    strands.forEach(strand=>{
+        const count = studentsData.filter(s=>s.grade===selectedGrade && s.strand===strand).length;
+        const btn = document.createElement('button');
+        btn.className='button';
+        btn.textContent = `${strand} (${count})`;
+        btn.onclick = ()=>selectStrand(strand);
+        div.appendChild(btn);
+    });
+}
+
+function selectStrand(strand){
+    selectedStrand = strand;
+    document.getElementById('strands-container').style.display='none';
+    document.getElementById('students').style.display='block';
+    document.getElementById('selected-strand').textContent = strand;
+    hideAllBackButtons();
+    document.getElementById('back-to-strands').style.display='block';
+    renderStudents();
+    updateStudentChart();
+}
+
+function backToStrands(){
+    document.getElementById('students').style.display='none';
+    document.getElementById('strands-container').style.display='block';
+    hideAllBackButtons();
+    document.getElementById('back-to-grade').style.display='block';
+}
+
+function renderStudents(){
+    const maleList = document.getElementById('male-list');
+    const femaleList = document.getElementById('female-list');
+    maleList.innerHTML = '';
+    femaleList.innerHTML = '';
+
+    const males = studentsData.filter(s=>s.grade===selectedGrade && s.strand===selectedStrand && s.gender==='Male');
+    const females = studentsData.filter(s=>s.grade===selectedGrade && s.strand===selectedStrand && s.gender==='Female');
+
+    document.getElementById('male-count').textContent = males.length;
+    document.getElementById('female-count').textContent = females.length;
+
+    males.forEach(s=>{
+        const btn = document.createElement('button');
+        btn.className='button student';
+        btn.textContent = `${s.id} - ${s.name}`;
+        btn.onclick = ()=>showStudentInfo(s);
+        maleList.appendChild(btn);
+    });
+    females.forEach(s=>{
+        const btn = document.createElement('button');
+        btn.className='button student';
+        btn.textContent = `${s.id} - ${s.name}`;
+        btn.onclick = ()=>showStudentInfo(s);
+        femaleList.appendChild(btn);
+    });
+    updateStrandChart();
+}
+
+function filterStudents(){
+    const query = document.getElementById('student-search').value.toUpperCase();
+    Array.from(document.getElementById('male-list').children).forEach(btn=>{
+        btn.style.display = btn.textContent.toUpperCase().includes(query) ? 'block' : 'none';
+    });
+    Array.from(document.getElementById('female-list').children).forEach(btn=>{
+        btn.style.display = btn.textContent.toUpperCase().includes(query) ? 'block' : 'none';
+    });
+}
+
+function showStudentInfo(student){
+    currentStudent = student;
+    document.getElementById('students').style.display='none';
+    document.getElementById('student-info').style.display='block';
+    hideAllBackButtons();
+    document.getElementById('back-to-student-list').style.display='block';
+
+    document.getElementById('student-id').textContent = student.id;
+    document.getElementById('info-name').value = student.name;
+    document.getElementById('info-age').value = student.age;
+    document.getElementById('info-address').value = student.address;
+    document.getElementById('info-grade').value = student.grade;
+    document.getElementById('info-strand').value = student.strand;
+    document.getElementById('info-gender').value = student.gender;
+
+    ['info-name','info-age','info-address','info-grade','info-strand','info-gender'].forEach(id=>{
+        document.getElementById(id).disabled=true;
+    });
+
+    document.getElementById('edit-btn').style.display='inline-block';
+    document.getElementById('save-btn').style.display='none';
+}
+
+function editStudent(){
+    ['info-name','info-age','info-address','info-grade','info-strand','info-gender'].forEach(id=>{
+        document.getElementById(id).disabled=false;
+    });
+    document.getElementById('edit-btn').style.display='none';
+    document.getElementById('save-btn').style.display='inline-block';
+}
+
+function saveStudent(){
+    currentStudent.name = document.getElementById('info-name').value;
+    currentStudent.age = document.getElementById('info-age').value;
+    currentStudent.address = document.getElementById('info-address').value;
+    currentStudent.grade = parseInt(document.getElementById('info-grade').value);
+    currentStudent.strand = document.getElementById('info-strand').value;
+    currentStudent.gender = document.getElementById('info-gender').value;
+
+    db.ref('students/' + currentStudent.id).set(currentStudent);
+    renderStudents();
+    showStudentInfo(currentStudent);
+}
+
+function deleteStudent(){
+    if(confirm(`Are you sure you want to delete ${currentStudent.id}?`)){
+        db.ref('students/' + currentStudent.id).remove();
+        currentStudent=null;
+        document.getElementById('student-info').style.display='none';
+        renderStudents();
+        document.getElementById('students').style.display='block';
+    }
+}
+
+function backToStudentList(){
+    document.getElementById('student-info').style.display='none';
+    document.getElementById('students').style.display='block';
+    hideAllBackButtons();
+    document.getElementById('back-to-strands').style.display='block';
+}
+
+function logout(){
+    if(confirm("Are you sure you want to log out?")){
+        window.location.href='admin-login.html';
+    }
+}
+
+// ================= Charts =================
+let strandChart=null;
+let studentChart=null;
+
+function updateStrandChart(){
+    const ctx = document.getElementById('strandChart').getContext('2d');
+    const labels = strands;
+    const data = labels.map(s=>studentsData.filter(st=>st.grade===selectedGrade && st.strand===s).length);
+    if(strandChart){ strandChart.data.datasets[0].data = data; strandChart.update(); return; }
+    strandChart = new Chart(ctx,{
+        type:'pie',
+        data:{labels,datasets:[{data,backgroundColor:generateColors(labels.length)}]},
+        options:{responsive:true,plugins:{legend:{position:'bottom'}}}
+    });
+}
+
+function updateStudentChart(){
+    if(!selectedStrand) return;
+    const ctx = document.getElementById('studentChart').getContext('2d');
+    const males = studentsData.filter(s=>s.grade===selectedGrade && s.strand===selectedStrand && s.gender==='Male').length;
+    const females = studentsData.filter(s=>s.grade===selectedGrade && s.strand===selectedStrand && s.gender==='Female').length;
+    const labels=['Male','Female'], data=[males,females];
+    if(studentChart){ studentChart.data.datasets[0].data = data; studentChart.update(); return; }
+    studentChart = new Chart(ctx,{
+        type:'pie',
+        data:{labels,datasets:[{data,backgroundColor:generateColors(2)}]},
+        options:{responsive:true,plugins:{legend:{position:'bottom'}}}
+    });
+}
+
+function generateColors(n){
+    const base=['#4e79a7','#f28e2b','#e15759','#76b7b2','#59a14f','#edc949','#af7aa1','#ff9da7','#9c755f','#bab0ac'];
+    return Array.from({length:n},(_,i)=>base[i%base.length]);
+}
+</script>
+</body>
+</html>
